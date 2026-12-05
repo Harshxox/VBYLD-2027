@@ -2256,7 +2256,7 @@ async function finishSession(){
       state.report={level:r.level,topFactors:r.top_factors,actionPlan:r.action_plan,detailedFindings:r.detailed_findings||[],positiveHabits:r.positive_habits||[],wearable:r.wearable||null}
       // Body-signal graphs for the report (the wearable section itself came with /complete)
       state.sensorHistory=null
-      if(r.wearable?.available){
+      if(r.wearable?.used){
         try{ state.sensorHistory=await apiReq(`/api/sessions/${state.backendSessionId}/sensors/history?max_points=400`) }
         catch(e){ console.warn('Sensor history unavailable:', e) }
       }
@@ -2825,7 +2825,12 @@ function renderAssessment(){
        ${clip&&!state.recording?`<audio controls aria-label="Answer recording playback" src="${esc(clip.url)}" style="width:100%;margin:12px 0"></audio>`:''}
        ${state.audioChunks.length&&!state.recording?`<button class="btn-ghost" data-action="transcribe" ${disabled?'disabled':''}>Transcribe recording</button>`:''}
        <label class="answer-field"><span>${esc(tr('transcript'))}</span><textarea data-field="transcript" placeholder="${esc(tr('transcriptPlaceholder'))}" ${disabled?'disabled':''}>${esc(state.transcript)}</textarea></label>`
-  app().innerHTML=`<main class="shell assessment"><header class="topbar"><div><div class="topbar-eyebrow">${esc(state.mode==='voice'?tr('voiceSession'):tr('typedSession'))}</div><h1>${esc(tr('questionOf',{n:q.id,total:questions.length}))}</h1></div><button class="btn-ghost" data-action="reset">${esc(tr('startOver'))}</button></header><section class="q-layout"><aside class="progress-panel"><div class="progress-ring-wrap"><div class="p-ring" style="--p:${prog}"><span>${prog}%</span></div></div><div class="p-cat-label">${esc(catLabel(q.category))}</div><div class="client-pill"><div class="cp-name">${esc(cl.name)}</div><div class="cp-sub">${esc(cl.job)} · Age ${esc(String(cl.age))}</div><div class="cp-sub">${esc(cl.email)}</div></div>${wear.active?'<div class="live-panel" id="live-panel"></div>':''}<div class="saved-note">${esc(tr('answersSaved',{n:state.answers.length}))}</div></aside><section class="q-card"><p class="q-text" lang="${state.lang}">${esc(qText(q))}</p><div class="option-grid">${q.options.map(o=>`<button class="option-btn ${state.selectedOption===o?'selected':''}" data-option="${esc(o)}" lang="${state.lang}" ${state.saving?'disabled':''}>${esc(optLabel(o))}</button>`).join('')}</div><div class="match-note" id="match-note" aria-live="polite"></div>${ansBlock}${state.notice?`<p class="notice">${esc(state.notice)}</p>`:''} ${state.saving?`<p class="notice saving">⏳ ${esc(tr('saving'))}</p>`:''}<div class="q-actions"><button class="btn-ghost" data-action="previous" ${state.idx===0||state.saving?'disabled':''}>${esc(tr('previous'))}</button><button class="btn-primary" data-action="next" ${canContinue()&&!state.saving?'':'disabled'}>${esc(state.saving?tr('saving'):state.idx===questions.length-1?tr('generateReport'):tr('saveContinue'))}</button></div></section></section></main>`
+  const wearablePanel = wear.active
+    ? '<div class="live-panel" id="live-panel"></div>'
+    : state.backendSessionId
+      ? `<div class="live-panel"><div class="live-panel-head"><span>Wearable not linked</span><span class="wear-status">Not collecting</span></div><div class="lp-hint">Connect the band to see live readings and include its time-series charts in your report.</div><button class="btn-ghost" data-action="wear-reconnect">Connect wearable</button></div>`
+      : ''
+  app().innerHTML=`<main class="shell assessment"><header class="topbar"><div><div class="topbar-eyebrow">${esc(state.mode==='voice'?tr('voiceSession'):tr('typedSession'))}</div><h1>${esc(tr('questionOf',{n:q.id,total:questions.length}))}</h1></div><button class="btn-ghost" data-action="reset">${esc(tr('startOver'))}</button></header><section class="q-layout"><aside class="progress-panel"><div class="progress-ring-wrap"><div class="p-ring" style="--p:${prog}"><span>${prog}%</span></div></div><div class="p-cat-label">${esc(catLabel(q.category))}</div><div class="client-pill"><div class="cp-name">${esc(cl.name)}</div><div class="cp-sub">${esc(cl.job)} · Age ${esc(String(cl.age))}</div><div class="cp-sub">${esc(cl.email)}</div></div>${wearablePanel}<div class="saved-note">${esc(tr('answersSaved',{n:state.answers.length}))}</div></aside><section class="q-card"><p class="q-text" lang="${state.lang}">${esc(qText(q))}</p><div class="option-grid">${q.options.map(o=>`<button class="option-btn ${state.selectedOption===o?'selected':''}" data-option="${esc(o)}" lang="${state.lang}" ${state.saving?'disabled':''}>${esc(optLabel(o))}</button>`).join('')}</div><div class="match-note" id="match-note" aria-live="polite"></div>${ansBlock}${state.notice?`<p class="notice">${esc(state.notice)}</p>`:''} ${state.saving?`<p class="notice saving">⏳ ${esc(tr('saving'))}</p>`:''}<div class="q-actions"><button class="btn-ghost" data-action="previous" ${state.idx===0||state.saving?'disabled':''}>${esc(tr('previous'))}</button><button class="btn-primary" data-action="next" ${canContinue()&&!state.saving?'':'disabled'}>${esc(state.saving?tr('saving'):state.idx===questions.length-1?tr('generateReport'):tr('saveContinue'))}</button></div></section></section></main>`
 }
 /* ─── Clinical chart styles injected once ─── */
 (function injectChartStyles(){
@@ -3111,14 +3116,21 @@ function renderResults() {
 
   // ── Render all four charts ──
   setTimeout(() => { buildCharts(scores, catData, pd) }, 200)
-  if (report.wearable?.available) setTimeout(() => buildBodyCharts(state.sensorHistory), 250)
+  if (report.wearable?.used && state.sensorHistory?.points?.length >= 2) {
+    setTimeout(() => buildBodyCharts(state.sensorHistory), 250)
+  }
 }
 
 /* ─── Body signals (wearable) section of the report ─── */
 function bodySignalsHTML(w) {
   if (!w?.used) return ''
-  const head = `<div class="section-head"><h2>⌚ Wearable Signals</h2><p>Heart rate and skin response are compared with your ${BASELINE_SECONDS}-second baseline. Wrist orientation and motion describe only the arm wearing the band; they do not measure back posture or whole-body activity.</p></div>`
-  if (!w.available) return `<section id="body-signals">${head}<div class="notice">${esc(w.reason || 'Wearable data could not be scored.')}</div></section>`
+  const head = `<div class="section-head"><h2>⌚ Wearable Signals</h2><p>Heart rate and skin response are compared with your ${BASELINE_SECONDS}-second baseline when available. Wrist orientation and motion describe only the arm wearing the band; they do not measure back posture or whole-body activity.</p></div>`
+  const hasTimeline = (state.sensorHistory?.points?.length || 0) >= 2
+  const charts = hasTimeline ? `<div class="chart-grid-2">
+      <div class="chart-card"><h3>Heart rate &amp; skin response</h3><p class="chart-sub">Grey area = resting baseline. Skin response above +30% (dashed) counts as high stress.</p><div class="chart-canvas-wrap" style="height:260px"><canvas id="chart-body-signals"></canvas></div></div>
+      <div class="chart-card"><h3>Band-wrist orientation over time</h3><p class="chart-sub">Change in orientation from the band’s neutral baseline. This is not a posture-risk threshold.</p><div class="chart-canvas-wrap" style="height:260px"><canvas id="chart-wrist-orientation"></canvas></div></div>
+    </div>` : ''
+  if (!w.available) return `<section id="body-signals">${head}<div class="notice">${esc(w.reason || 'Wearable data could not be scored.')}${hasTimeline ? ' Captured readings are charted below.' : ''}</div>${charts}</section>`
 
   const c = w.combined, m = w.wrist_motion, s = w.stress, cov = w.coverage || {}
   const lvColor = c ? { Low: '#059669', Moderate: '#d97706', High: '#dc2626' }[c.level] : null
@@ -3157,10 +3169,7 @@ function bodySignalsHTML(w) {
     ${index}
     ${insights ? `<div class="insight-grid">${insights}</div>` : ''}
     <div class="body-stats">${cards}</div>
-    <div class="chart-grid-2">
-      <div class="chart-card"><h3>Heart rate &amp; skin response</h3><p class="chart-sub">Grey area = resting baseline. Skin response above +30% (dashed) counts as high stress.</p><div class="chart-canvas-wrap" style="height:260px"><canvas id="chart-body-signals"></canvas></div></div>
-      <div class="chart-card"><h3>Band-wrist orientation over time</h3><p class="chart-sub">Change in orientation from the band’s neutral baseline. This is not a posture-risk threshold.</p><div class="chart-canvas-wrap" style="height:260px"><canvas id="chart-wrist-orientation"></canvas></div></div>
-    </div>
+    ${charts}
     <p class="method-note">${esc(w.method || '')}</p>
   </section>`
 }
@@ -3427,6 +3436,7 @@ document.getElementById('app').addEventListener('click',e=>{
   if(a.startsWith('lang-'))setLang(a.slice(5))
   if(a==='wear-baseline'||a==='wear-redo')wearStartBaseline()
   if(a==='wear-skip')wearSkip()
+  if(a==='wear-reconnect'&&state.backendSessionId){wearReset();state.screen='wearable';render();wearStartPolling()}
   if(a==='wear-begin'){state.screen='assessment';render()}
   if(a==='download-pdf'&&state.backendSessionId)downloadSessionPdf(state.backendSessionId)
 })

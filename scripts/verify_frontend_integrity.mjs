@@ -88,4 +88,23 @@ function load(c,names){vm.runInContext(names.map(n=>functions.get(n)).join('\n')
   assert.ok(stopped);assert.equal(c.state.audioChunks.length,1);assert.equal(c.state.recording,false);
   console.log('PASS stopping waits for the final recorder chunk');count++;
 }
+{
+  const output={innerHTML:''};
+  const c=context({app:()=>output,wear:{active:false},currentClient:{name:'Test User',job:'Demo',age:33,email:'test@example.com'},
+    questions:[{id:1,text:'Question 1',category:'workload',options:['Never','Often']}],
+    esc:value=>String(value),catLabel:()=>'',qText:()=> 'Question 1',optLabel:value=>value,canContinue:()=>false});
+  load(c,['renderAssessment']);c.renderAssessment();
+  assert.match(output.innerHTML,/Wearable not linked/);
+  assert.match(output.innerHTML,/data-action="wear-reconnect"/);
+  console.log('PASS assessment offers wearable reconnect when a session has no active device');count++;
+}
+{
+  const c=context({state:{sensorHistory:{points:[{t:0},{t:1}],baseline_end_t:0}},BASELINE_SECONDS:60,esc:value=>String(value)});
+  load(c,['bodySignalsHTML']);
+  const html=c.bodySignalsHTML({used:true,available:false,reason:'Not enough valid pulse or skin-response data.'});
+  assert.match(html,/chart-body-signals/);
+  assert.match(html,/chart-wrist-orientation/);
+  assert.match(html,/Not enough valid pulse or skin-response data/);
+  console.log('PASS captured wearable timeline remains visible when scoring data is insufficient');count++;
+}
 console.log(`${count}/${count} frontend integrity checks passed`);
