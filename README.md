@@ -153,8 +153,9 @@ npm install
 ```bat
 start_demo.bat          &REM ESP32 plugged in via USB
 start_demo.bat demo     &REM DEMO MODE: simulated wearable "DEMO-01", no hardware
+start_demo.bat wifi     &REM WI-FI MODE: ESP32 posts straight to the API (no USB bridge/simulator)
 ```
-It opens three windows (backend, web app, wearable) and then **http://localhost:5173**. Everything runs on the laptop — no Wi-Fi needed (the browser's voice recognition does need internet; typing works offline). On its first start the backend downloads the ~90 MB answer-matcher model in the background (internet needed once; until then matching uses the rules only).
+It opens the backend and app windows (plus a wearable window in USB/demo mode) and then **http://localhost:5173**. Everything runs on the laptop — no Wi-Fi needed except in Wi-Fi mode, where the ESP32 and laptop must share a 2.4 GHz network (the browser's voice recognition does need internet; typing works offline). On its first start the backend downloads the ~90 MB answer-matcher model in the background (internet needed once; until then matching uses the rules only).
 
 **5. Check it works** — `cd ergo_ml_backend` then `.venv\Scripts\python scripts\verify_scoring.py` (expects `27/27`). Full list: [docs/TEST_CASES.md](docs/TEST_CASES.md).
 
